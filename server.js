@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const http = require('http');
 const path = require('path');
+const fs = require('fs');
 const { Server } = require('socket.io');
 const { initDatabase } = require('./db/database');
 const { router: authRouter } = require('./routes/auth');
@@ -20,11 +21,32 @@ require('dotenv').config();
 
 app.use(cors());
 app.use(express.json());
-app.use(express.static(path.join(__dirname, '../frontend')));
 
-// Rotas
+// Servir arquivos estáticos do frontend
+const frontendPath = path.join(__dirname, '../frontend');
+
+// Verificar se o diretório existe
+if (fs.existsSync(frontendPath)) {
+  console.log('✅ Caminho do frontend encontrado:', frontendPath);
+  app.use(express.static(frontendPath));
+} else {
+  console.error('❌ Diretório frontend não encontrado em:', frontendPath);
+  console.log('📂 Diretório atual:', __dirname);
+}
+
+// Rotas da API (devem vir antes da rota catch-all)
 app.use('/api/auth', authRouter);
 app.use('/api/games', gamesRouter);
+
+// Rota catch-all: servir index.html para todas as rotas que não sejam da API
+// Isso permite que o frontend funcione com roteamento client-side
+app.get('*', (req, res, next) => {
+  // Ignorar requisições para a API
+  if (req.path.startsWith('/api/')) {
+    return next();
+  }
+  res.sendFile(path.join(__dirname, '../frontend/index.html'));
+});
 
 // Salas de jogo
 const waitingRooms = {
@@ -348,8 +370,12 @@ function handleClickRaceAction(game, player, action, data, io) {
 // Inicializar banco de dados
 initDatabase().then(() => {
   const PORT = process.env.PORT || 3000;
-  server.listen(PORT, () => {
+  server.listen(PORT, '0.0.0.0', () => {
     console.log(`🚀 Servidor rodando na porta ${PORT}`);
+    console.log(`📁 Servindo arquivos estáticos de: ${path.join(__dirname, '../frontend')}`);
   });
+}).catch((error) => {
+  console.error('❌ Erro ao inicializar banco de dados:', error);
+  process.exit(1);
 });
 
